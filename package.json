@@ -1,0 +1,11 @@
+{
+  "name": "relay-usage",
+  "version": "0.1.0",
+  "private": true,
+  "description": "多站点 new-api 密钥用量查询台（Cloudflare Worker + D1，无构建、无运行时依赖）",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\""
+  }
+}

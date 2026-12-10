@@ -1,0 +1,12 @@
+# wrangler dev 的本地 secret 示例。复制为 .dev.vars 后填写：
+#   cp .dev.vars.example .dev.vars
+# .dev.vars 已在 .gitignore 中，不要提交。
+#
+# SITE_TOKENS（可选）：为站点开启 full 模式。JSON 对象，键是站点 origin
+# （https、不带路径与末尾斜杠），值是该站点下的账号数组：token 为站点
+# 「个人设置 → 访问令牌」生成的访问令牌，userId 为该账号的 user_id。同一
+# 站点可配多个账号；同一 userId 重复出现时取第一项。不配置时全部查询走
+# limited 模式。
+#
+# 示例（把站点与令牌换成自己的，真实值不要进仓库）：
+SITE_TOKENS={"https://api.example.com":[{"token":"<management-token>","userId":1234}]}

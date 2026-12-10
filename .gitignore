@@ -1,0 +1,7 @@
+node_modules/
+.wrangler/
+.dev.vars
+# 真实部署配置含域名与 D1 id，模板见 wrangler.example.jsonc
+wrangler.jsonc
+*.log
+.DS_Store

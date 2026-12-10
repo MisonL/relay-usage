@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>密钥用量看板</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <header class="top">
+      <h1>密钥用量看板</h1>
+      <div id="profile-bar" hidden>
+        <select id="profile-select" aria-label="切换密钥档案"></select>
+        <button id="profile-manage" class="ghost" type="button">管理</button>
+        <button id="profile-switch" class="ghost" type="button">更换密钥</button>
+        <span id="profile-error" class="error-text" role="status" aria-live="polite" hidden></span>
+      </div>
+      <div id="conn-badges" hidden>
+        <span id="site-label" class="chip"></span>
+        <span id="mode-label" class="chip"></span>
+        <button id="disconnect-btn" class="ghost" type="button">断开</button>
+      </div>
+    </header>
+
+    <!-- 连接屏（同时是「新建档案」表单） -->
+    <section id="screen-connect">
+      <p class="hint">
+        填入中转站地址和你自己的一把 API 密钥（<code>sk-</code> 开头）。连接成功后会保存为档案，下次打开可直接切换。
+        密钥只保存在本浏览器（localStorage），公共电脑请用无痕模式或删除档案；本服务不存储任何凭据。
+        站点访问令牌可选：切换这把密钥的分组时必须填写；站点未配置管理令牌（limited 模式）时，查看倍率也需要它。它是账号级凭据，和 sk 一样只保存在本浏览器，公共电脑勿用。
+      </p>
+      <form id="connect-form" autocomplete="off">
+        <label>
+          <span>站点地址</span>
+          <input id="site-input" type="url" inputmode="url" placeholder="https://api.example.com" spellcheck="false" required>
+        </label>
+        <label>
+          <span>API 密钥</span>
+          <input id="sk-input" type="password" placeholder="sk-..." spellcheck="false" required>
+        </label>
+        <label>
+          <span>站点访问令牌（可选，切换分组时必填）</span>
+          <input id="access-input" type="password" placeholder="在站点「个人设置 → 访问令牌」生成" spellcheck="false">
+        </label>
+        <button id="connect-btn" type="submit">连接</button>
+      </form>
+      <p id="connect-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- 看板 -->
+    <section id="screen-dash" hidden>
+      <div id="token-banner" class="banner" role="alert" hidden>
+        <strong>站点管理令牌已失效，当前只能查看最近 1000 条记录。</strong>
+        历史趋势与完整明细暂不可用；额度、最近明细不受影响。部署者：请在站点「个人设置 → 访问令牌」重新生成管理令牌并更新 SITE_TOKENS 后恢复。
+      </div>
+      <div id="caps-line" class="caps"></div>
+      <p id="snapshot-note" class="muted" role="status" hidden></p>
+
+      <h2 id="dash-title" tabindex="-1">额度</h2>
+      <dl class="quota">
+        <div class="stat"><dt>密钥</dt><dd id="q-name">-</dd></div>
+        <div class="stat"><dt>已用</dt><dd id="q-used">-</dd></div>
+        <div class="stat"><dt>授予</dt><dd id="q-granted">-</dd></div>
+        <div class="stat"><dt>剩余</dt><dd id="q-available">-</dd></div>
+        <div class="stat"><dt>有效期</dt><dd id="q-expires">-</dd></div>
+      </dl>
+      <button id="quota-refresh" class="ghost" type="button">刷新额度</button>
+
+      <h2>按天消耗</h2>
+      <div class="range-row" role="group" aria-label="时间范围">
+        <button class="range ghost" data-days="7" type="button" aria-pressed="false">7 天</button>
+        <button class="range ghost" data-days="14" type="button" aria-pressed="false">14 天</button>
+        <button class="range ghost" data-days="30" type="button" aria-pressed="false">30 天</button>
+        <span id="trend-progress" class="muted" role="status"></span>
+      </div>
+      <p id="trend-total" class="muted"></p>
+      <div id="trend-note" class="muted"></div>
+      <svg id="trend-chart" role="img" aria-label="按天消耗柱状图" hidden></svg>
+      <p id="trend-empty" class="muted" hidden>这段时间没有消耗<span id="trend-empty-range"></span></p>
+
+      <h2>倍率</h2>
+      <section id="ratios-section" aria-label="模型倍率">
+        <p id="ratios-intro" class="muted">
+          <button id="ratios-load" class="ghost" type="button">查看当前模型倍率</button>
+          <button id="group-manage" class="ghost" type="button" hidden>切换分组</button>
+          <span id="ratios-status" role="status" aria-live="polite"></span>
+        </p>
+        <div id="ratios-card" hidden>
+          <p id="ratios-head" class="ratios-head"></p>
+          <input id="ratios-search" type="search" placeholder="按模型名筛选" aria-label="按模型名筛选倍率" spellcheck="false" hidden>
+          <div id="ratios-table-wrap" class="ratios-table-wrap" hidden>
+            <table class="ratios-table" aria-label="模型倍率表">
+              <thead>
+                <tr><th scope="col">模型</th><th scope="col">输入倍率</th><th scope="col">输出倍率</th></tr>
+              </thead>
+              <tbody id="ratios-tbody"></tbody>
+            </table>
+          </div>
+          <p id="ratios-note" class="muted"></p>
+          <p id="ratios-source" class="muted"></p>
+        </div>
+      </section>
+
+      <h2>请求明细</h2>
+      <form id="log-filter" autocomplete="off">
+        <input id="day-input" type="date" aria-label="按天查询服务端缓存" title="选择日期查询服务端缓存的当日明细；留空查看实时明细" spellcheck="false">
+        <input id="model-input" type="search" placeholder="按模型名精确筛选" aria-label="按模型名精确筛选" spellcheck="false">
+        <button type="submit">筛选</button>
+      </form>
+      <p id="coverage-note" class="muted" role="status"></p>
+      <div id="log-list"></div>
+      <p id="logs-status" class="muted" role="status"></p>
+      <div class="pager" id="pager" hidden>
+        <button id="prev-btn" class="ghost" type="button">上一页</button>
+        <span id="page-label"></span>
+        <button id="next-btn" class="ghost" type="button">下一页</button>
+      </div>
+
+      <h2>导出 CSV</h2>
+      <div class="export-row">
+        <button id="export-btn" type="button">导出当前范围</button>
+        <button id="export-cancel" class="ghost" type="button" hidden>取消</button>
+      </div>
+      <div class="export-progress" hidden id="export-bar-wrap"><div id="export-bar"></div></div>
+      <p id="export-status" class="muted" role="status"></p>
+    </section>
+  </main>
+
+  <!-- 档案管理：桌面居中、手机底部抽屉 -->
+  <dialog id="profile-dialog" aria-labelledby="profile-dialog-title">
+    <div class="dialog-head">
+      <h2 id="profile-dialog-title" tabindex="-1">密钥档案</h2>
+      <button id="profile-close" class="ghost" type="button">关闭</button>
+    </div>
+    <p class="hint dialog-hint">密钥与访问令牌只保存在本浏览器（localStorage）；访问令牌是账号级凭据，公共电脑请用无痕模式或删除档案。</p>
+    <div id="profile-list"></div>
+    <form id="profile-form" autocomplete="off">
+      <h3>新建档案</h3>
+      <label>
+        <span>站点地址</span>
+        <input id="p-site" type="url" inputmode="url" placeholder="https://api.example.com" spellcheck="false" required>
+      </label>
+      <label>
+        <span>API 密钥</span>
+        <input id="p-key" type="password" placeholder="sk-..." spellcheck="false" required>
+      </label>
+      <label>
+        <span>站点访问令牌（可选，切换分组时必填）</span>
+        <input id="p-access" type="password" placeholder="留空则沿用已保存的令牌" spellcheck="false">
+      </label>
+      <label>
+        <span>备注名（可选）</span>
+        <input id="p-label" type="text" maxlength="40" placeholder="例如：主力站" spellcheck="false">
+      </label>
+      <button type="submit">保存并连接</button>
+    </form>
+    <p id="profile-status" role="status" aria-live="polite"></p>
+    <button id="profiles-clear" class="ghost" type="button">清除全部档案</button>
+  </dialog>
+
+  <!-- 分组切换：只改当前档案这把密钥的分组 -->
+  <dialog id="group-dialog" aria-labelledby="group-dialog-title">
+    <div class="dialog-head">
+      <h2 id="group-dialog-title" tabindex="-1">切换分组</h2>
+      <button id="group-close" class="ghost" type="button">关闭</button>
+    </div>
+    <p class="hint dialog-hint">
+      只切换当前档案这把密钥（<span id="group-key"></span>）的分组，不会改动账号下的其他密钥。
+      切换后新的请求按新分组计费。
+    </p>
+    <p id="group-status" role="status" aria-live="polite"></p>
+    <div id="group-list" role="radiogroup" aria-label="选择要切换的分组"></div>
+    <div class="dialog-actions">
+      <button id="group-apply" type="button" disabled>切换到所选分组</button>
+      <button id="group-clear-token" class="ghost" type="button">清除已保存的访问令牌</button>
+    </div>
+  </dialog>
+
+  <footer class="foot">
+    <p>数据默认保留 180 天（部署者可配），仅存用量元数据（不含提示词与回复内容）；删除数据请联系部署者（按站点 + token_id）。密钥只保存在你自己的浏览器。</p>
+  </footer>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
